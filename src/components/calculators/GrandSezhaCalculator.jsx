@@ -369,8 +369,6 @@ Mohon informasi lebih lanjut.`;
                         onChange={(e) => setCashLunakDP(parseInt(e.target.value))}
                         className="w-1/2 px-2 py-1 border rounded text-xs text-center font-medium bg-slate-100"
                       >
-                        <option value={30}>30%</option>
-                        <option value={40}>40%</option>
                         <option value={50}>50%</option>
                       </select>
                     </div>

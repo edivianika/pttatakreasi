@@ -4,15 +4,19 @@ import { ArrowLeft, Calculator, Home, MapPin, DollarSign, MessageCircle, Phone }
 import { Link } from 'react-router-dom';
 import { trackCalculatorUsage, trackWhatsAppClick } from '../../utils/facebookPixel';
 
+const MIN_CASH_LUNAK_DP_PERCENT = 50;
+const MIN_KREDIT_DP_PERCENT = 30;
+const getMinimumDP = (price, percent) => Math.ceil((price * percent) / 100);
+
 const NarrayaCalculator = () => {
   const [selectedUnit, setSelectedUnit] = useState('');
   const [discount, setDiscount] = useState(15000000); // 15 juta default
   const [cashLunakTerm, setCashLunakTerm] = useState(2); // 2 tahun default
-  const [cashLunakDP, setCashLunakDP] = useState(50); // 50% default
+  const [cashLunakDP, setCashLunakDP] = useState(MIN_CASH_LUNAK_DP_PERCENT);
   const [cashLunakDPMode, setCashLunakDPMode] = useState('persen'); // 'persen' or 'manual'
   const [cashLunakDPManual, setCashLunakDPManual] = useState(0); // DP manual in rupiah
   const [kreditTerm, setKreditTerm] = useState(4); // 4 tahun default
-  const [kreditDP, setKreditDP] = useState(30); // 30% default
+  const [kreditDP, setKreditDP] = useState(MIN_KREDIT_DP_PERCENT);
   const [kreditDPMode, setKreditDPMode] = useState('persen'); // 'persen' or 'manual'
   const [kreditDPManual, setKreditDPManual] = useState(0); // DP manual in rupiah
 
@@ -87,23 +91,21 @@ const NarrayaCalculator = () => {
     const hargaSetelahDiskon = unit.hargaCash - actualDiscount;
 
     // Cash Lunak calculation
-    const minDPCashLunak = hargaSetelahDiskon * 0.3; // minimal 30% dari harga rumah
-    let dpCashLunakAmount;
-    if (cashLunakDPMode === 'manual') {
-      dpCashLunakAmount = Math.max(minDPCashLunak, Math.min(cashLunakDPManual, hargaSetelahDiskon));
-    } else {
-      dpCashLunakAmount = hargaSetelahDiskon * (cashLunakDP / 100);
-    }
+    const dpCashLunakAmount = Math.max(
+      getMinimumDP(hargaSetelahDiskon, MIN_CASH_LUNAK_DP_PERCENT),
+      cashLunakDPMode === 'manual'
+        ? Math.min(cashLunakDPManual, hargaSetelahDiskon)
+        : (hargaSetelahDiskon * cashLunakDP) / 100
+    );
     const angsuranCashLunakAmount = (hargaSetelahDiskon - dpCashLunakAmount) / (cashLunakTerm * 12);
 
     // Kredit calculation (8% interest rate per year)
-    const minDPKredit = hargaSetelahDiskon * 0.3; // minimal 30% dari harga rumah
-    let dpKreditAmount;
-    if (kreditDPMode === 'manual') {
-      dpKreditAmount = Math.max(minDPKredit, Math.min(kreditDPManual, hargaSetelahDiskon));
-    } else {
-      dpKreditAmount = hargaSetelahDiskon * (kreditDP / 100);
-    }
+    const dpKreditAmount = Math.max(
+      getMinimumDP(hargaSetelahDiskon, MIN_KREDIT_DP_PERCENT),
+      kreditDPMode === 'manual'
+        ? Math.min(kreditDPManual, hargaSetelahDiskon)
+        : (hargaSetelahDiskon * kreditDP) / 100
+    );
     const sisaPinjaman = hargaSetelahDiskon - dpKreditAmount;
     // Calculate total interest: 8% per year on remaining loan
     const totalBunga = sisaPinjaman * 0.08 * kreditTerm;
@@ -138,6 +140,9 @@ const NarrayaCalculator = () => {
     }).format(amount);
   };
 
+  const minimumCashLunakDP = getMinimumDP(calculation.hargaSetelahDiskon, MIN_CASH_LUNAK_DP_PERCENT);
+  const minimumKreditDP = getMinimumDP(calculation.hargaSetelahDiskon, MIN_KREDIT_DP_PERCENT);
+
   const handleWhatsAppClick = () => {
     if (!calculation.unitInfo) return;
     
@@ -151,11 +156,11 @@ Harga Normal: ${formatCurrency(calculation.hargaNormal)}
 Diskon: ${formatCurrency(discount)}
 Harga Setelah Diskon: ${formatCurrency(calculation.hargaSetelahDiskon)}
 
-Cash Lunak (${cashLunakTerm} tahun, DP ${cashLunakDPMode === 'persen' ? cashLunakDP + '%' : formatCurrency(cashLunakDPManual)}):
+Cash Lunak (${cashLunakTerm} tahun, DP ${cashLunakDPMode === 'persen' ? cashLunakDP + '%' : formatCurrency(calculation.dpCashLunak)}):
 - DP: ${formatCurrency(calculation.dpCashLunak)}
 - Angsuran: ${formatCurrency(calculation.angsuranCashLunak)}
 
-Kredit (${kreditTerm} tahun, DP ${kreditDPMode === 'persen' ? kreditDP + '%' : formatCurrency(kreditDPManual)}):
+Kredit (${kreditTerm} tahun, DP ${kreditDPMode === 'persen' ? kreditDP + '%' : formatCurrency(calculation.dpKredit)}):
 - DP: ${formatCurrency(calculation.dpKredit)}
 - Angsuran: ${formatCurrency(calculation.angsuranKredit)}
 
@@ -371,9 +376,7 @@ Mohon informasi lebih lanjut.`;
                             onChange={(e) => setCashLunakDP(parseInt(e.target.value))}
                             className="w-1/2 px-2 py-1 border rounded text-xs text-center font-medium bg-slate-100"
                           >
-                            <option value={30}>30%</option>
-                            <option value={40}>40%</option>
-                            <option value={50}>50%</option>
+                            <option value={MIN_CASH_LUNAK_DP_PERCENT}>{MIN_CASH_LUNAK_DP_PERCENT}%</option>
                           </select>
                         </div>
                       ) : (
@@ -386,14 +389,15 @@ Mohon informasi lebih lanjut.`;
                               const value = parseInt(e.target.value) || 0;
                               setCashLunakDPManual(value);
                             }}
-                            placeholder="Min 30% dari harga"
-                            min={calculation.hargaSetelahDiskon > 0 ? Math.round(calculation.hargaSetelahDiskon * 0.3) : 0}
+                            onBlur={() => setCashLunakDPManual(calculation.dpCashLunak)}
+                            placeholder={formatCurrency(minimumCashLunakDP)}
+                            min={minimumCashLunakDP}
                             max={calculation.hargaSetelahDiskon}
                             className="w-full px-2 py-1 border rounded text-xs text-center font-medium bg-white focus:outline-none focus:ring-1 focus:ring-blue-500"
                           />
                           {calculation.hargaSetelahDiskon > 0 && (
                             <p className="text-xs text-slate-500 text-center">
-                              Min 30%: {formatCurrency(Math.round(calculation.hargaSetelahDiskon * 0.3))} — Maks: {formatCurrency(calculation.hargaSetelahDiskon)}
+                              Minimum {MIN_CASH_LUNAK_DP_PERCENT}% ({formatCurrency(minimumCashLunakDP)}) · Maksimum {formatCurrency(calculation.hargaSetelahDiskon)}
                             </p>
                           )}
                         </div>
@@ -472,7 +476,7 @@ Mohon informasi lebih lanjut.`;
                             onChange={(e) => setKreditDP(parseInt(e.target.value))}
                             className="w-1/2 px-2 py-1 border rounded text-xs text-center font-medium bg-slate-100"
                           >
-                            <option value={30}>30%</option>
+                            <option value={MIN_KREDIT_DP_PERCENT}>{MIN_KREDIT_DP_PERCENT}%</option>
                             <option value={50}>50%</option>
                           </select>
                         </div>
@@ -486,14 +490,15 @@ Mohon informasi lebih lanjut.`;
                               const value = parseInt(e.target.value) || 0;
                               setKreditDPManual(value);
                             }}
-                            placeholder="Min 30% dari harga"
-                            min={calculation.hargaSetelahDiskon > 0 ? Math.round(calculation.hargaSetelahDiskon * 0.3) : 0}
+                            onBlur={() => setKreditDPManual(calculation.dpKredit)}
+                            placeholder={formatCurrency(minimumKreditDP)}
+                            min={minimumKreditDP}
                             max={calculation.hargaSetelahDiskon}
                             className="w-full px-2 py-1 border rounded text-xs text-center font-medium bg-white focus:outline-none focus:ring-1 focus:ring-rose-500"
                           />
                           {calculation.hargaSetelahDiskon > 0 && (
                             <p className="text-xs text-slate-500 text-center">
-                              Min 30%: {formatCurrency(Math.round(calculation.hargaSetelahDiskon * 0.3))} — Maks: {formatCurrency(calculation.hargaSetelahDiskon)}
+                              Minimum {MIN_KREDIT_DP_PERCENT}% ({formatCurrency(minimumKreditDP)}) · Maksimum {formatCurrency(calculation.hargaSetelahDiskon)}
                             </p>
                           )}
                         </div>
